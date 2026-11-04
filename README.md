@@ -1,56 +1,79 @@
-# Welcome to your Expo app 👋
+# Just Weather ⛅
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+> **The zero-fluff, minimalist weather app for when you just want to know if it's going to rain.**
 
-## Get started
+## 📖 About
 
-1. Install dependencies
+**Just Weather** is a stark, typography-first weather app inspired by terminal interfaces and editorial layouts. Instead of overwhelming you with complex radar screens, barometers, and 10-day graphs, **Just Weather** answers the simple human question: *What is the sky doing right now?*
+
+Built with React Native and Expo, it queries real-time weather data with zero account setup, zero API key dependencies, and persistent offline coordinate caching.
+
+## ✨ Features
+
+* ⚡ **Zero-Friction Weather:** Uses Open-Meteo—no API keys or sign-ups required.
+* 🎯 **Editorial Monospace Design:** Clean, stark black-and-white theme inspired by retro terminals and modern minimalist UI.
+* 💬 **Sarcastic Loading Messages:** Provides low-effort commentary while pulling real-time data.
+* 📍 **Smart GPS & Caching:** Uses `expo-location` with `AsyncStorage` caching so the app loads instantly without waiting on GPS every launch.
+* 🗣️ **Natural Language Conditions:** Weather conditions mapped directly to sound like normal human speech (*"It will be a light drizzle."*).
+
+## 🛠️ Tech Stack
+
+* **Framework:** [React Native](https://reactnative.dev/) (via [Expo](https://expo.dev/))
+* **Navigation & Icons:** `@expo/vector-icons` (Ionicons)
+* **Location & Geocoding:** `expo-location`
+* **Data Persistence:** `@react-native-async-storage/async-storage`
+* **Weather API:** [Open-Meteo API](https://open-meteo.com/) (Free, open-source weather forecasting)
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+Ensure you have Node.js and `npm` or `yarn` installed, along with the Expo Go app on your iOS/Android device.
+
+### Installation
+
+1. **Clone the repository:**
 
    ```bash
-   npm install
+   git clone https://github.com/your-username/just-weather.git
+   cd just-weather
    ```
 
-2. Start the app
+2. **Install dependencies:**
+
+   ```bash
+   npx expo install @react-native-async-storage/async-storage expo-location @expo/vector-icons react-native-safe-area-context
+   ```
+
+3. **Start the development server:**
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+4. **Run on your device:**
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+   * Scan the QR code in your terminal using **Expo Go** (Android) or the **Camera App** (iOS).
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 📱 iOS Permission Configuration
 
-## Get a fresh project
+To allow `expo-location` to fetch real-time weather for the user's current city on iOS, add the permission prompt key to your `app.json`:
 
-When you're ready, run:
-
-```bash
-npm run reset-project
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Just Weather to access your location for accurate weather forecasts."
+        }
+      ]
+    ]
+  }
+}
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## 📄 License
 
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Distributed under the MIT License. See `LICENSE` for more information.
