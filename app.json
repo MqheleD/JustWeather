@@ -39,13 +39,13 @@
         }
       ],
       [
-        "react-native-widget-extension",
+        "expo-widgets",
         {
           "frequentUpdates": true,
           "widgets": [
             {
               "name": "JustWeatherWidget",
-              "label": "Just Weather Widget",
+              "displayName": "Just Weather Widget",
               "description": "Glanceable lazy weather tracking.",
               "supportedFamilies": ["systemSmall", "systemMedium"]
             }
