@@ -11,7 +11,9 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.mqheled.justweather",
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.mqheled.justweather"]
+        "com.apple.security.application-groups": [
+          "group.com.mqheled.justweather"
+        ]
       }
     },
     "android": {
@@ -39,15 +41,18 @@
         }
       ],
       [
-        "expo-widgets",
+        "react-native-android-widget",
         {
-          "frequentUpdates": true,
           "widgets": [
             {
-              "name": "JustWeatherWidget",
-              "displayName": "Just Weather Widget",
-              "description": "Glanceable lazy weather tracking.",
-              "supportedFamilies": ["systemSmall", "systemMedium"]
+              "name": "WeatherWidget",
+              "label": "Just Weather",
+              "minWidth": "250dp",
+              "minHeight": "120dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "widgetComponent": "WeatherWidget"
             }
           ]
         }
