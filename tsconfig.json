@@ -14,5 +14,5 @@
         "expo-env.d.ts",
         "src/app/index.jsx",
         "widgets/JustWeatherWidget.js"
-, "src/app/explore.jsx"    ]
+, "src/app/explore.tsx"    ]
 }

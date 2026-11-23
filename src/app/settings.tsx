@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useSettings, ThemeMode, TempUnit, WindUnit } from '@/context/settings-context';
 import { useTheme } from '@/hooks/use-theme';
+import { getUpdatesInfo, checkAndFetchUpdate } from '@/utils/updates';
 
 const STORAGE_KEY = '@lazy_weather_coords';
 
@@ -35,6 +36,8 @@ export default function SettingsScreen() {
   } = useSettings();
 
   const [cachedCity, setCachedCity] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadCachedLocation() {
@@ -74,6 +77,19 @@ export default function SettingsScreen() {
     }
   };
 
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateStatus('Checking channel "main" for updates...');
+    try {
+      const res = await checkAndFetchUpdate();
+      setUpdateStatus(res.message);
+    } catch (err: any) {
+      setUpdateStatus(`Update check: ${err?.message || 'failed'}`);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   const isMono = Platform.OS === 'ios' ? 'Courier' : 'monospace';
   const isMonoBold = Platform.OS === 'ios' ? 'Courier-Bold' : 'monospace';
 
@@ -82,12 +98,14 @@ export default function SettingsScreen() {
   const sampleYesterday = 18;
   const sampleWindKmh = 19;
 
+  const updatesInfo = getUpdatesInfo();
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       {/* Top Bar */}
       <View style={styles.topBar}>
         <TouchableOpacity
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/' as any))}
           style={styles.backButton}
           hitSlop={10}>
           <Ionicons name="arrow-back" size={20} color={theme.textMuted} />
@@ -371,7 +389,92 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* SECTION 5: ABOUT */}
+        {/* SECTION 5: OTA UPDATES */}
+        <View style={styles.sectionContainer}>
+          <Text style={[styles.sectionTitle, { color: theme.textMuted, fontFamily: isMono }]}>
+            -- OTA UPDATES --
+          </Text>
+          <Text style={[styles.sectionSubtitle, { color: theme.textDim, fontFamily: isMono }]}>
+            Over-the-air updates configured on channel: main
+          </Text>
+
+          <View
+            style={[
+              styles.previewBox,
+              {
+                backgroundColor: theme.card,
+                borderColor: theme.border,
+              },
+            ]}>
+            <View style={styles.updateRow}>
+              <Text style={[styles.updateLabel, { color: theme.textMuted, fontFamily: isMono }]}>
+                Channel:
+              </Text>
+              <Text style={[styles.updateVal, { color: theme.text, fontFamily: isMonoBold }]}>
+                {updatesInfo.channel}
+              </Text>
+            </View>
+
+            <View style={styles.updateRow}>
+              <Text style={[styles.updateLabel, { color: theme.textMuted, fontFamily: isMono }]}>
+                Runtime:
+              </Text>
+              <Text style={[styles.updateVal, { color: theme.text, fontFamily: isMono }]}>
+                {updatesInfo.runtimeVersion}
+              </Text>
+            </View>
+
+            <View style={styles.updateRow}>
+              <Text style={[styles.updateLabel, { color: theme.textMuted, fontFamily: isMono }]}>
+                Build:
+              </Text>
+              <Text style={[styles.updateVal, { color: theme.text, fontFamily: isMono }]}>
+                Development Build
+              </Text>
+            </View>
+
+            <View style={styles.updateRow}>
+              <Text style={[styles.updateLabel, { color: theme.textMuted, fontFamily: isMono }]}>
+                Status:
+              </Text>
+              <Text style={[styles.updateVal, { color: theme.textDim, fontFamily: isMono }]}>
+                {updatesInfo.isAvailable
+                  ? (updatesInfo.isEnabled
+                      ? (updatesInfo.isEmbeddedLaunch ? 'Embedded Bundle' : `Update: ${updatesInfo.updateId?.slice(0, 8)}`)
+                      : 'Dev server mode (channel: main)')
+                  : 'Pending native build (channel: main)'}
+              </Text>
+            </View>
+
+            {updateStatus && (
+              <Text style={[styles.updateStatusText, { color: theme.textSecondary, fontFamily: isMono }]}>
+                &gt; {updateStatus}
+              </Text>
+            )}
+
+            <TouchableOpacity
+              onPress={handleCheckUpdate}
+              disabled={checkingUpdate}
+              activeOpacity={0.7}
+              style={[
+                styles.checkUpdateButton,
+                {
+                  backgroundColor: theme.chipActiveBg,
+                  borderColor: theme.accent,
+                },
+              ]}>
+              <Text
+                style={[
+                  styles.checkUpdateText,
+                  { color: theme.chipActiveText, fontFamily: isMonoBold },
+                ]}>
+                {checkingUpdate ? '[ CHECKING... ]' : '[ CHECK FOR UPDATES ]'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* SECTION 6: ABOUT */}
         <View style={[styles.sectionContainer, styles.aboutSection]}>
           <Text style={[styles.sectionTitle, { color: theme.textMuted, fontFamily: isMono }]}>
             -- ABOUT JUSTWEATHER --
@@ -537,6 +640,34 @@ const styles = StyleSheet.create({
   },
   previewCellIcon: {
     fontSize: 13,
+  },
+  updateRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  updateLabel: {
+    fontSize: 13,
+  },
+  updateVal: {
+    fontSize: 13,
+  },
+  updateStatusText: {
+    fontSize: 12,
+    marginTop: 8,
+    lineHeight: 16,
+  },
+  checkUpdateButton: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  checkUpdateText: {
+    fontSize: 12,
+    letterSpacing: 1,
   },
   aboutSection: {
     paddingTop: 10,

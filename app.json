@@ -32,6 +32,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-updates",
       [
         "expo-splash-screen",
         {
@@ -46,13 +47,13 @@
           "widgets": [
             {
               "name": "Hello",
-              "label": "My Hello Widget",
+              "label": "Just Weather",
               "minWidth": "320dp",
               "minHeight": "120dp",
               "targetCellWidth": 5,
               "targetCellHeight": 2,
-              "description": "This is my first widget",
-              "previewImage": "./assets//hello.png",
+              "description": "Minimalist weather forecast",
+              "previewImage": "./assets/hello.png",
               "updatePeriodMillis": 1800000
             }
           ]
@@ -75,6 +76,15 @@
         "projectId": "dae1f38a-8e73-4e73-b325-db0c0f0c7833"
       }
     },
-    "owner": "mqheled"
+    "owner": "mqheled",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/dae1f38a-8e73-4e73-b325-db0c0f0c7833",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

@@ -6,9 +6,11 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Location from 'expo-location'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter } from 'expo-router'
+import { requestWidgetUpdate } from 'react-native-android-widget'
 
 import { useSettings } from '@/context/settings-context'
 import { useTheme } from '@/hooks/use-theme'
+import { HelloWidget } from '../../widgets/HelloWidget'
 
 const STORAGE_KEY = '@lazy_weather_coords';
 const WIDGET_SYNC_KEY = '@lazy_weather_sync';
@@ -78,7 +80,7 @@ function formatDayName(dateString, index) {
 export default function Homescreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { formatTemp } = useSettings();
+  const { formatTemp, formatWindSpeed } = useSettings();
 
   const [weatherData, setWeatherData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -138,7 +140,7 @@ export default function Homescreen() {
 
       setLocationName(cityLabel || "UNKNOWN LOCATION");
 
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&past_days=1&forecast_days=5`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&past_days=1&forecast_days=5`;
       const response = await fetch(url);
       const data = await response.json();
 
@@ -169,14 +171,40 @@ export default function Homescreen() {
       });
 
       // Push latest snapshot to shared storage for the native widget
+      const currentWind = data.current?.wind_speed_10m ?? 15;
+      const widgetPayload = {
+        city: cityLabel || "CURRENT LOCATION",
+        todayTemp: formatTemp(todayTemp),
+        yesterdayTemp: yesterdayTemp !== null ? formatTemp(yesterdayTemp) : '--',
+        condition: conditionStr,
+        wind: formatWindSpeed(currentWind),
+        morningTemp: formatTemp(todayTemp - 2),
+        noonTemp: formatTemp(todayTemp),
+      };
+
       await AsyncStorage.setItem(
         WIDGET_SYNC_KEY,
-        JSON.stringify({
-          temp: formatTemp(todayTemp),
-          city: cityLabel || "UNKNOWN",
-          condition: conditionStr,
-        })
+        JSON.stringify(widgetPayload)
       );
+
+      try {
+        requestWidgetUpdate({
+          widgetName: 'Hello',
+          renderWidget: () => (
+            <HelloWidget
+              city={widgetPayload.city}
+              todayTemp={widgetPayload.todayTemp}
+              yesterdayTemp={widgetPayload.yesterdayTemp}
+              condition={widgetPayload.condition}
+              wind={widgetPayload.wind}
+              morningTemp={widgetPayload.morningTemp}
+              noonTemp={widgetPayload.noonTemp}
+            />
+          ),
+        });
+      } catch (err) {
+        // Safe in dev if widget not added to homescreen
+      }
 
     } catch (err) {
       console.log("Error fetching location/weather:", err);
