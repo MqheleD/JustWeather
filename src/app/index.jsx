@@ -5,6 +5,10 @@ import { StyleSheet, Text, TouchableOpacity, View, ActivityIndicator, Platform, 
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Location from 'expo-location'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useRouter } from 'expo-router'
+
+import { useSettings } from '@/context/settings-context'
+import { useTheme } from '@/hooks/use-theme'
 
 const STORAGE_KEY = '@lazy_weather_coords';
 const WIDGET_SYNC_KEY = '@lazy_weather_sync';
@@ -72,12 +76,19 @@ function formatDayName(dateString, index) {
 }
 
 export default function Homescreen() {
+  const router = useRouter();
+  const theme = useTheme();
+  const { formatTemp } = useSettings();
+
   const [weatherData, setWeatherData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingMsg] = useState(() => loadingMessages[Math.floor(Math.random() * loadingMessages.length)]);
   const [locationName, setLocationName] = useState("GPSing...");
   
   const [showWeekly, setShowWeekly] = useState(false);
+
+  const isMono = Platform.OS === 'ios' ? 'Courier' : 'monospace';
+  const isMonoBold = Platform.OS === 'ios' ? 'Courier-Bold' : 'monospace';
 
   const fetchWeatherAndLocation = async (fromCache = true) => {
     try {
@@ -161,7 +172,7 @@ export default function Homescreen() {
       await AsyncStorage.setItem(
         WIDGET_SYNC_KEY,
         JSON.stringify({
-          temp: String(todayTemp),
+          temp: formatTemp(todayTemp),
           city: cityLabel || "UNKNOWN",
           condition: conditionStr,
         })
@@ -188,13 +199,15 @@ export default function Homescreen() {
     : { top: "Today's weather is", bold: "LOADING...", bottom: "as yesterday" };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.topBar}>
         <TouchableOpacity onPress={() => fetchWeatherAndLocation(false)} hitSlop={10}>
-          <Text style={styles.locationName}>*{locationName}*</Text>
+          <Text style={[styles.locationName, { color: theme.textMuted, fontFamily: isMono }]}>
+            *{locationName}*
+          </Text>
         </TouchableOpacity>
-        <TouchableOpacity hitSlop={10}>
-          <Ionicons name="settings-outline" size={22} color="#888" />
+        <TouchableOpacity hitSlop={10} onPress={() => router.push('/settings')}>
+          <Ionicons name="settings-outline" size={22} color={theme.iconColor} />
         </TouchableOpacity>
       </View>
 
@@ -204,34 +217,42 @@ export default function Homescreen() {
           <RefreshControl 
             refreshing={loading} 
             onRefresh={() => fetchWeatherAndLocation(false)} 
-            tintColor="#666" 
+            tintColor={theme.iconColor} 
           />
         }
       >
         {loading && !weatherData ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="small" color="#666" />
-            <Text style={styles.loadingText}>{loadingMsg}</Text>
+            <ActivityIndicator size="small" color={theme.iconColor} />
+            <Text style={[styles.loadingText, { color: theme.textMuted, fontFamily: isMono }]}>
+              {loadingMsg}
+            </Text>
           </View>
         ) : (
           <View style={styles.mainContent}>
             <View style={styles.headlineContainer}>
-              <Text style={styles.introText}>{headline.top}</Text>
-              <Text style={styles.boldHeadline}>{headline.bold}</Text>
-              <Text style={styles.introText}>{headline.bottom}</Text>
+              <Text style={[styles.introText, { color: theme.textSecondary, fontFamily: isMono }]}>
+                {headline.top}
+              </Text>
+              <Text style={[styles.boldHeadline, { color: theme.text, fontFamily: isMonoBold }]}>
+                {headline.bold}
+              </Text>
+              <Text style={[styles.introText, { color: theme.textSecondary, fontFamily: isMono }]}>
+                {headline.bottom}
+              </Text>
               
-              <Text style={styles.subDescription}>
+              <Text style={[styles.subDescription, { color: theme.textMuted, fontFamily: isMono }]}>
                 It will be {conditionText}.
               </Text>
             </View>
 
             <View style={styles.bottomSection}>
               <View style={styles.tableHeaderRow}>
-                <Text style={styles.sectionHeader}>
+                <Text style={[styles.sectionHeader, { color: theme.textDim, fontFamily: isMono }]}>
                   {showWeekly ? "-- UPCOMING DAYS --" : "-- TODAY'S BREAKDOWN --"}
                 </Text>
                 <TouchableOpacity onPress={() => setShowWeekly(!showWeekly)}>
-                  <Text style={styles.toggleButtonText}>
+                  <Text style={[styles.toggleButtonText, { color: theme.textMuted, fontFamily: isMono }]}>
                     {showWeekly ? "[today]" : "[+ weekly]"}
                   </Text>
                 </TouchableOpacity>
@@ -241,33 +262,55 @@ export default function Homescreen() {
                 <View style={styles.tableContainer}>
                   {weatherData?.forecast?.slice(1).map((item, index) => (
                     <View key={index} style={styles.row}>
-                      <Text style={styles.rowLabel}>{item.dayLabel}</Text>
-                      <Text style={styles.rowVal}>{item.maxTemp}° / {item.minTemp}°</Text>
-                      <Text style={styles.rowSub} numberOfLines={1}>{lazyConditionsMap[item.code] || "uncertain"}</Text>
+                      <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                        {item.dayLabel}
+                      </Text>
+                      <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
+                        {formatTemp(item.maxTemp, false)} / {formatTemp(item.minTemp, false)}
+                      </Text>
+                      <Text style={[styles.rowSub, { color: theme.textMuted, fontFamily: isMono }]} numberOfLines={1}>
+                        {lazyConditionsMap[item.code] || "uncertain"}
+                      </Text>
                     </View>
                   ))}
                 </View>
               ) : (
                 <View style={styles.tableContainer}>
                   <View style={styles.row}>
-                    <Text style={styles.rowLabel}>Morning</Text>
-                    <Text style={styles.rowVal}>{weatherData?.temp ? `${weatherData.temp - 2}°C` : '--'}</Text>
-                    <Text style={styles.rowIcon}>☼</Text>
+                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                      Morning
+                    </Text>
+                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
+                      {weatherData?.temp != null ? formatTemp(weatherData.temp - 2) : '--'}
+                    </Text>
+                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☼</Text>
                   </View>
                   <View style={styles.row}>
-                    <Text style={styles.rowLabel}>Noon</Text>
-                    <Text style={styles.rowVal}>{weatherData?.temp ? `${weatherData.temp}°C` : '--'}</Text>
-                    <Text style={styles.rowIcon}>☁</Text>
+                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                      Noon
+                    </Text>
+                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
+                      {weatherData?.temp != null ? formatTemp(weatherData.temp) : '--'}
+                    </Text>
+                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☁</Text>
                   </View>
                   <View style={styles.row}>
-                    <Text style={styles.rowLabel}>Evening</Text>
-                    <Text style={styles.rowVal}>{weatherData?.temp ? `${weatherData.temp - 1}°C` : '--'}</Text>
-                    <Text style={styles.rowIcon}>☁</Text>
+                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                      Evening
+                    </Text>
+                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
+                      {weatherData?.temp != null ? formatTemp(weatherData.temp - 1) : '--'}
+                    </Text>
+                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☁</Text>
                   </View>
                   <View style={styles.row}>
-                    <Text style={styles.rowLabel}>Night</Text>
-                    <Text style={styles.rowVal}>{weatherData?.temp ? `${weatherData.temp - 3}°C` : '--'}</Text>
-                    <Text style={styles.rowIcon}>☁</Text>
+                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                      Night
+                    </Text>
+                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
+                      {weatherData?.temp != null ? formatTemp(weatherData.temp - 3) : '--'}
+                    </Text>
+                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☁</Text>
                   </View>
                 </View>
               )}
@@ -280,25 +323,25 @@ export default function Homescreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000', paddingHorizontal: 24 },
+  container: { flex: 1, paddingHorizontal: 24 },
   topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16 },
-  locationName: { color: '#888888', fontSize: 14, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', letterSpacing: 1 },
+  locationName: { fontSize: 14, letterSpacing: 1 },
   scrollWrapper: { flexGrow: 1, justifyContent: 'space-between' },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, minHeight: 300 },
-  loadingText: { color: '#666666', fontSize: 14, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', textAlign: 'center' },
+  loadingText: { fontSize: 14, textAlign: 'center' },
   mainContent: { flex: 1, justifyContent: 'space-between', paddingBottom: 24 },
   headlineContainer: { marginTop: 20 },
-  introText: { color: '#cccccc', fontSize: 26, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', fontWeight: '400' },
-  boldHeadline: { color: '#ffffff', fontSize: 28, fontFamily: Platform.OS === 'ios' ? 'Courier-Bold' : 'monospace', fontWeight: 'bold', marginVertical: 4, letterSpacing: 0.5 },
-  subDescription: { color: '#555555', fontSize: 22, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', marginTop: 24 },
+  introText: { fontSize: 26, fontWeight: '400' },
+  boldHeadline: { fontSize: 28, fontWeight: 'bold', marginVertical: 4, letterSpacing: 0.5 },
+  subDescription: { fontSize: 22, marginTop: 24 },
   bottomSection: { marginTop: 40, marginBottom: 10 },
   tableHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  sectionHeader: { color: '#444444', fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', letterSpacing: 1 },
-  toggleButtonText: { color: '#777777', fontSize: 11, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace' },
+  sectionHeader: { fontSize: 11, letterSpacing: 1 },
+  toggleButtonText: { fontSize: 11 },
   tableContainer: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2 },
-  rowLabel: { color: '#aaaaaa', fontSize: 15, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', width: 90 },
-  rowVal: { color: '#cccccc', fontSize: 15, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', width: 95 },
-  rowIcon: { color: '#888888', fontSize: 15 },
-  rowSub: { color: '#666666', fontSize: 13, fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace', flex: 1 }
+  rowLabel: { fontSize: 15, width: 90 },
+  rowVal: { fontSize: 15, width: 95 },
+  rowIcon: { fontSize: 15 },
+  rowSub: { fontSize: 13, flex: 1 }
 });

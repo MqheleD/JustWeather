@@ -1,6 +1,5 @@
 /**
  * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
  */
 
 import '@/global.css';
@@ -14,6 +13,17 @@ export const Colors = {
     backgroundElement: '#F0F0F3',
     backgroundSelected: '#E0E1E6',
     textSecondary: '#60646C',
+    textMuted: '#777777',
+    textDim: '#aaaaaa',
+    border: '#e2e2e7',
+    card: '#f7f7f9',
+    accent: '#000000',
+    chipActiveBg: '#000000',
+    chipActiveText: '#ffffff',
+    chipInactiveBg: '#efeff2',
+    chipInactiveText: '#666666',
+    tableBorder: '#e8e8ec',
+    iconColor: '#555555',
   },
   dark: {
     text: '#ffffff',
@@ -21,6 +31,17 @@ export const Colors = {
     backgroundElement: '#212225',
     backgroundSelected: '#2E3135',
     textSecondary: '#B0B4BA',
+    textMuted: '#888888',
+    textDim: '#555555',
+    border: '#282828',
+    card: '#121214',
+    accent: '#ffffff',
+    chipActiveBg: '#ffffff',
+    chipActiveText: '#000000',
+    chipInactiveBg: '#1c1c1f',
+    chipInactiveText: '#888888',
+    tableBorder: '#222222',
+    iconColor: '#888888',
   },
 } as const;
 
@@ -35,7 +56,7 @@ export const Fonts = Platform.select({
     /** iOS `UIFontDescriptorSystemDesignRounded` */
     rounded: 'ui-rounded',
     /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
+    mono: 'Courier',
   },
   default: {
     sans: 'normal',

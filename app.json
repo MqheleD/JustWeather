@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "justweather",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.mqheled.justweather",
@@ -45,18 +45,21 @@
         {
           "widgets": [
             {
-              "name": "WeatherWidget",
-              "label": "Just Weather",
-              "minWidth": "250dp",
+              "name": "Hello",
+              "label": "My Hello Widget",
+              "minWidth": "320dp",
               "minHeight": "120dp",
-              "targetCellWidth": 3,
+              "targetCellWidth": 5,
               "targetCellHeight": 2,
-              "updatePeriodMillis": 1800000,
-              "widgetComponent": "WeatherWidget"
+              "description": "This is my first widget",
+              "previewImage": "./assets//hello.png",
+              "updatePeriodMillis": 1800000
             }
           ]
         }
-      ]
+      ],
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
