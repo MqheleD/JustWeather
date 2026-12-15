@@ -8,6 +8,7 @@ export type WindUnit = 'kmh' | 'mph';
 export type ResolvedTheme = 'light' | 'dark';
 
 export interface SettingsContextType {
+  isLoaded: boolean;
   themeMode: ThemeMode;
   resolvedTheme: ResolvedTheme;
   setThemeMode: (mode: ThemeMode) => Promise<void>;
@@ -146,6 +147,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo(
     () => ({
+      isLoaded,
       themeMode,
       resolvedTheme,
       setThemeMode,
@@ -158,7 +160,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       formatWindSpeed,
       resetSettings,
     }),
-    [themeMode, resolvedTheme, tempUnit, windUnit, convertTemp, formatTemp, formatWindSpeed]
+    [isLoaded, themeMode, resolvedTheme, tempUnit, windUnit, convertTemp, formatTemp, formatWindSpeed]
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
