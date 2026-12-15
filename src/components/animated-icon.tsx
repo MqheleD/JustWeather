@@ -1,61 +1,86 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
-import Animated, { Easing, Keyframe } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  Keyframe,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
 const DURATION = 600;
 
 export function AnimatedSplashOverlay() {
-  const [animate, setAnimate] = useState(false);
   const [visible, setVisible] = useState(true);
+  const opacity = useSharedValue(1);
+  const hasLaidOut = useRef(false);
+  const hasLoadedImage = useRef(false);
+  const hasStartedHide = useRef(false);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+  }));
+
+  const startHideSequence = useCallback(() => {
+    if (hasStartedHide.current) return;
+    hasStartedHide.current = true;
+
+    SplashScreen.hideAsync()
+      .catch(() => {})
+      .finally(() => {
+        opacity.value = withTiming(
+          0,
+          {
+            duration: DURATION,
+            easing: Easing.out(Easing.cubic),
+          },
+          () => {
+            'worklet';
+            scheduleOnRN(setVisible, false);
+          }
+        );
+      });
+  }, [opacity]);
+
+  const tryStartHide = useCallback(() => {
+    if (hasLaidOut.current && hasLoadedImage.current) {
+      startHideSequence();
+    }
+  }, [startHideSequence]);
+
+  useEffect(() => {
+    const fallbackTimer = setTimeout(() => {
+      startHideSequence();
+    }, 500);
+
+    return () => clearTimeout(fallbackTimer);
+  }, [startHideSequence]);
 
   if (!visible) return null;
 
-  const splashKeyframe = new Keyframe({
-    0: {
-      transform: [{ scale: 1 }],
-      opacity: 1,
-    },
-    20: {
-      opacity: 1,
-    },
-    70: {
-      opacity: 0,
-      easing: Easing.elastic(0.7),
-    },
-    100: {
-      opacity: 0,
-      transform: [{ scale: 1 }],
-      easing: Easing.elastic(0.7),
-    },
-  });
-
-  const image = <Image style={styles.image} source={require('@/assets/images/expo-logo.png')} />;
-
-  return animate ? (
+  return (
     <Animated.View
-      entering={splashKeyframe.duration(DURATION).withCallback((finished) => {
-        'worklet';
-        if (finished) {
-          scheduleOnRN(setVisible, false);
-        }
-      })}
-      style={styles.splashOverlay}>
-      {image}
-    </Animated.View>
-  ) : (
-    <View
+      pointerEvents="none"
       onLayout={() => {
-        SplashScreen.hideAsync().finally(() => {
-          setAnimate(true);
-        });
+        hasLaidOut.current = true;
+        tryStartHide();
       }}
-      style={styles.splashOverlay}>
-      {image}
-    </View>
+      style={[styles.splashOverlay, animatedStyle]}>
+      <Image
+        style={styles.splashImage}
+        source={require('@/assets/images/icon.png')}
+        contentFit="contain"
+        transition={0}
+        onLoadEnd={() => {
+          hasLoadedImage.current = true;
+          tryStartHide();
+        }}
+      />
+    </Animated.View>
   );
 }
 
@@ -86,25 +111,22 @@ const logoKeyframe = new Keyframe({
   },
 });
 
-const glowKeyframe = new Keyframe({
-  0: {
-    transform: [{ rotateZ: '0deg' }],
-  },
-  100: {
-    transform: [{ rotateZ: '7200deg' }],
-  },
-});
-
 export function AnimatedIcon() {
   return (
     <View style={styles.iconContainer}>
-      <Animated.View entering={glowKeyframe.duration(60 * 1000 * 4)} style={styles.glow}>
-        <Image style={styles.glow} source={require('@/assets/images/logo-glow.png')} />
-      </Animated.View>
+      <Animated.View
+        entering={keyframe.duration(DURATION)}
+        style={styles.background}
+      />
 
-      <Animated.View entering={keyframe.duration(DURATION)} style={styles.background} />
-      <Animated.View style={styles.imageContainer} entering={logoKeyframe.duration(DURATION)}>
-        <Image style={styles.image} source={require('@/assets/images/expo-logo.png')} />
+      <Animated.View
+        style={styles.imageContainer}
+        entering={logoKeyframe.duration(DURATION)}>
+        <Image
+          style={styles.image}
+          source={require('@/assets/images/android-icon-foreground.png')}
+          contentFit="contain"
+        />
       </Animated.View>
     </View>
   );
@@ -114,11 +136,7 @@ const styles = StyleSheet.create({
   imageContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  glow: {
-    width: 201,
-    height: 201,
-    position: 'absolute',
+    flex: 1
   },
   iconContainer: {
     justifyContent: 'center',
@@ -128,19 +146,23 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   image: {
-    width: 76,
-    height: 71,
+    width: 90,
+    height: 90,
+  },
+  splashImage: {
+    width: 128,
+    height: 128,
   },
   background: {
     borderRadius: 40,
-    experimental_backgroundImage: `linear-gradient(180deg, #3C9FFE, #0274DF)`,
+    backgroundColor: '#080808',
     width: 128,
     height: 128,
     position: 'absolute',
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
+    backgroundColor: '#000000',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

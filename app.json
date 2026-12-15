@@ -37,8 +37,8 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#000000",
-          "image": "./assets/images/react-logo.png",
-          "imageWidth": 76
+          "image": "./assets/images/icon.png",
+          "imageWidth": 128
         }
       ],
       [
@@ -60,7 +60,8 @@
         }
       ],
       "expo-status-bar",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,
