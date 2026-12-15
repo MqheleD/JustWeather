@@ -12,7 +12,6 @@
         "**/*.tsx",
         ".expo/types/**/*.ts",
         "expo-env.d.ts",
-        "src/app/index.jsx",
-        "widgets/JustWeatherWidget.js"
-, "src/app/explore.tsx"    ]
+        "src/app/index.jsx"
+    ]
 }

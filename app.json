@@ -34,6 +34,12 @@
       "expo-router",
       "expo-updates",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Just Weather to access your location for accurate local forecasts."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#ffffff",

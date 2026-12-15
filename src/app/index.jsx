@@ -1,237 +1,281 @@
-//Homescreen
-import React, { useState, useEffect } from 'react'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { StyleSheet, Text, TouchableOpacity, View, ActivityIndicator, Platform, ScrollView, RefreshControl } from 'react-native'
-import Ionicons from '@expo/vector-icons/Ionicons'
-import * as Location from 'expo-location'
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useRouter } from 'expo-router'
-import { requestWidgetUpdate } from 'react-native-android-widget'
+// Homescreen
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
 
-import { useSettings } from '@/context/settings-context'
-import { useTheme } from '@/hooks/use-theme'
-import { HelloWidget } from '../../widgets/HelloWidget'
-
-const STORAGE_KEY = '@lazy_weather_coords';
-const WIDGET_SYNC_KEY = '@lazy_weather_sync';
+import { useSettings } from '@/context/settings-context';
+import { useTheme } from '@/hooks/use-theme';
+import {
+  STORAGE_KEY,
+  WEATHER_CACHE_KEY,
+  buildOpenMeteoUrl,
+  getConditionDescription,
+  getLazyHeadline,
+  parseOpenMeteoForecast,
+  searchCities,
+} from '@/utils/weather';
+import { pushWidgetUpdate } from '@/utils/widget-sync';
+import { buildWidgetPayload } from '../../widgets/widget-task-handler';
 
 const loadingMessages = [
-  "Just look outside.",
-  "Consulting the sky...",
+  'Just look outside.',
+  'Consulting the sky...',
   "Gathering weather data so you don't have to walk to a window.",
   "Calculating how lazy you're being...",
-  "Checking if it's unpleasant outside."
+  "Checking if it's unpleasant outside.",
 ];
-
-const lazyConditionsMap = {
-  "0": "clear skies",
-  "1": "mostly clear",
-  "2": "partly cloudy",
-  "3": "overcast",
-  "45": "foggy",
-  "48": "foggy with rime",
-  "51": "a light drizzle",
-  "53": "some moderate drizzle",
-  "55": "dense drizzle",
-  "56": "a light freezing drizzle",
-  "57": "dense freezing drizzle",
-  "61": "some light rain",
-  "63": "moderate rain",
-  "65": "heavy rain",
-  "66": "light freezing rain",
-  "67": "heavy freezing rain",
-  "71": "light snowfall",
-  "73": "moderate snowfall",
-  "75": "heavy snowfall",
-  "77": "snow grains",
-  "80": "some light rain showers",
-  "81": "moderate rain showers",
-  "82": "violent rain showers",
-  "85": "light snow showers",
-  "86": "heavy snow showers",
-  "95": "a thunderstorm",
-  "96": "a thunderstorm with light hail",
-  "97": "a heavy thunderstorm",
-  "99": "a severe thunderstorm with heavy hail"
-};
-
-function getLazyHeadline(todayTemp, yesterdayTemp) {
-  if (yesterdayTemp === undefined || yesterdayTemp === null) {
-    return { top: "Today's weather is", bold: "SOMEWHAT MYSTERIOUS", bottom: "as records are missing" };
-  }
-
-  const diff = todayTemp - yesterdayTemp;
-
-  if (diff > 4) {
-    return { top: "Today's weather is", bold: "NOTICABLY HOTTER", bottom: "than yesterday. Regret your life choices." };
-  } else if (diff < -4) {
-    return { top: "Today's weather is", bold: "SIGNIFICANTLY COLDER", bottom: "than yesterday. Bundle up or freeze." };
-  } else {
-    return { top: "Today's weather is", bold: "ABOUT THE SAME", bottom: "as yesterday" };
-  }
-}
-
-function formatDayName(dateString, index) {
-  if (index === 0) return "Today";
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', { weekday: 'short' });
-}
 
 export default function Homescreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { formatTemp, formatWindSpeed } = useSettings();
+  const { formatTemp, resolvedTheme, tempUnit, windUnit } = useSettings();
 
   const [weatherData, setWeatherData] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [loadingMsg] = useState(() => loadingMessages[Math.floor(Math.random() * loadingMessages.length)]);
-  const [locationName, setLocationName] = useState("GPSing...");
-  
+  const [loadingMsg] = useState(
+    () => loadingMessages[Math.floor(Math.random() * loadingMessages.length)]
+  );
+  const [locationName, setLocationName] = useState('GPSing...');
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  const [statusNote, setStatusNote] = useState(null);
   const [showWeekly, setShowWeekly] = useState(false);
+
+  // Manual city search state
+  const [showCitySearch, setShowCitySearch] = useState(false);
+  const [cityQuery, setCityQuery] = useState('');
+  const [cityResults, setCityResults] = useState([]);
+  const [searchingCities, setSearchingCities] = useState(false);
+  const [citySearchError, setCitySearchError] = useState(null);
+
+  const prefsRef = useRef({ resolvedTheme, tempUnit, windUnit });
+  prefsRef.current = { resolvedTheme, tempUnit, windUnit };
 
   const isMono = Platform.OS === 'ios' ? 'Courier' : 'monospace';
   const isMonoBold = Platform.OS === 'ios' ? 'Courier-Bold' : 'monospace';
 
-  const fetchWeatherAndLocation = async (fromCache = true) => {
-    try {
-      setLoading(true);
+  const fetchForecastForCoords = useCallback(async (lat, lon, cityLabel) => {
+    const response = await fetch(buildOpenMeteoUrl(lat, lon));
+    if (!response.ok) {
+      throw new Error(`Weather API error (${response.status})`);
+    }
 
-      let lat = null;
-      let lon = null;
-      let cityLabel = null;
+    const data = await response.json();
+    const parsed = parseOpenMeteoForecast(data);
 
-      if (fromCache) {
-        const savedLocation = await AsyncStorage.getItem(STORAGE_KEY);
-        if (savedLocation !== null) {
-          const parsed = JSON.parse(savedLocation);
-          lat = parsed.latitude;
-          lon = parsed.longitude;
-          cityLabel = parsed.cityLabel;
-        }
-      }
+    setWeatherData(parsed);
+    setStatusNote(null);
+    await AsyncStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(parsed));
 
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      
-      if (status === 'granted') {
-        const currentLocation = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
+    const { resolvedTheme: curTheme, tempUnit: curTemp, windUnit: curWind } = prefsRef.current;
+    const widgetPayload = buildWidgetPayload(cityLabel || 'CURRENT LOCATION', parsed, {
+      isFahrenheit: curTemp === 'fahrenheit',
+      isMph: curWind === 'mph',
+      isDark: curTheme === 'dark',
+    });
+    await pushWidgetUpdate(widgetPayload);
+  }, []);
 
-        lat = currentLocation.coords.latitude;
-        lon = currentLocation.coords.longitude;
-
-        const [place] = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lon });
-        if (place) {
-          const city = place.city || place.subregion || place.region || "UNKNOWN";
-          const country = place.isoCountryCode || "";
-          cityLabel = `${city.toUpperCase()}${country ? `, ${country}` : ''}`;
-        }
-
-        await AsyncStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ latitude: lat, longitude: lon, cityLabel })
-        );
-      }
-
-      if (lat === null || lon === null) {
-        setLocationName("LOCATION UNAVAILABLE");
-        return;
-      }
-
-      setLocationName(cityLabel || "UNKNOWN LOCATION");
-
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&past_days=1&forecast_days=5`;
-      const response = await fetch(url);
-      const data = await response.json();
-
-      const yesterdayTemp = data.daily?.temperature_2m_max?.[0] !== undefined 
-        ? Math.round(data.daily.temperature_2m_max[0]) 
-        : null;
-      
-      const todayTemp = Math.round(data.current.temperature_2m);
-      const conditionCode = String(data.current.weather_code);
-      const conditionStr = lazyConditionsMap[conditionCode] || "weather is happening";
-
-      const dailyForecast = data.daily.time.map((timeStr, idx) => {
-        if (idx === 0) return null;
-        return {
-          date: timeStr,
-          dayLabel: formatDayName(timeStr, idx - 1),
-          maxTemp: Math.round(data.daily.temperature_2m_max[idx]),
-          minTemp: Math.round(data.daily.temperature_2m_min[idx]),
-          code: String(data.daily.weather_code[idx]),
-        };
-      }).filter(Boolean);
-
-      setWeatherData({
-        temp: todayTemp,
-        yesterdayTemp: yesterdayTemp,
-        code: conditionCode,
-        forecast: dailyForecast,
-      });
-
-      // Push latest snapshot to shared storage for the native widget
-      const currentWind = data.current?.wind_speed_10m ?? 15;
-      const widgetPayload = {
-        city: cityLabel || "CURRENT LOCATION",
-        todayTemp: formatTemp(todayTemp),
-        yesterdayTemp: yesterdayTemp !== null ? formatTemp(yesterdayTemp) : '--',
-        condition: conditionStr,
-        wind: formatWindSpeed(currentWind),
-        morningTemp: formatTemp(todayTemp - 2),
-        noonTemp: formatTemp(todayTemp),
-      };
-
-      await AsyncStorage.setItem(
-        WIDGET_SYNC_KEY,
-        JSON.stringify(widgetPayload)
-      );
+  const fetchWeatherAndLocation = useCallback(
+    async ({ forceGps = false, useCachedFirst = true } = {}) => {
+      let hasCachedWeather = false;
 
       try {
-        requestWidgetUpdate({
-          widgetName: 'Hello',
-          renderWidget: () => (
-            <HelloWidget
-              city={widgetPayload.city}
-              todayTemp={widgetPayload.todayTemp}
-              yesterdayTemp={widgetPayload.yesterdayTemp}
-              condition={widgetPayload.condition}
-              wind={widgetPayload.wind}
-              morningTemp={widgetPayload.morningTemp}
-              noonTemp={widgetPayload.noonTemp}
-            />
-          ),
-        });
-      } catch (err) {
-        // Safe in dev if widget not added to homescreen
-      }
+        setLoading(true);
+        setStatusNote(null);
 
-    } catch (err) {
-      console.log("Error fetching location/weather:", err);
-      setLocationName("ERROR LOADING");
+        let lat = null;
+        let lon = null;
+        let cityLabel = null;
+        let isManual = false;
+
+        if (useCachedFirst) {
+          const [savedCoordsRaw, savedWeatherRaw] = await Promise.all([
+            AsyncStorage.getItem(STORAGE_KEY),
+            AsyncStorage.getItem(WEATHER_CACHE_KEY),
+          ]);
+
+          if (savedCoordsRaw) {
+            const parsedCoords = JSON.parse(savedCoordsRaw);
+            if (
+              typeof parsedCoords?.latitude === 'number' &&
+              typeof parsedCoords?.longitude === 'number'
+            ) {
+              lat = parsedCoords.latitude;
+              lon = parsedCoords.longitude;
+              cityLabel = parsedCoords.cityLabel || 'SAVED LOCATION';
+              isManual = Boolean(parsedCoords.isManual);
+              setLocationName(cityLabel);
+            }
+          }
+
+          if (savedWeatherRaw) {
+            const parsedWeather = JSON.parse(savedWeatherRaw);
+            if (parsedWeather?.temp !== undefined) {
+              setWeatherData(parsedWeather);
+              hasCachedWeather = true;
+            }
+          }
+        }
+
+        if (forceGps || !isManual) {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+
+          if (status === 'granted') {
+            setPermissionDenied(false);
+            const currentLocation = await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            });
+
+            lat = currentLocation.coords.latitude;
+            lon = currentLocation.coords.longitude;
+
+            try {
+              const [place] = await Location.reverseGeocodeAsync({
+                latitude: lat,
+                longitude: lon,
+              });
+              if (place) {
+                const city = place.city || place.subregion || place.region || 'UNKNOWN';
+                const country = place.isoCountryCode || '';
+                cityLabel = `${city.toUpperCase()}${country ? `, ${country}` : ''}`;
+              }
+            } catch {
+              cityLabel = cityLabel || 'CURRENT LOCATION';
+            }
+
+            await AsyncStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({
+                latitude: lat,
+                longitude: lon,
+                cityLabel: cityLabel || 'CURRENT LOCATION',
+                isManual: false,
+              })
+            );
+          } else if (lat === null || lon === null) {
+            setPermissionDenied(true);
+            setLocationName('LOCATION UNAVAILABLE');
+            return;
+          } else {
+            setPermissionDenied(true);
+          }
+        } else {
+          setPermissionDenied(false);
+        }
+
+        if (lat === null || lon === null) {
+          setLocationName('LOCATION UNAVAILABLE');
+          return;
+        }
+
+        setLocationName(cityLabel || 'UNKNOWN LOCATION');
+        await fetchForecastForCoords(lat, lon, cityLabel);
+      } catch (err) {
+        console.log('Error fetching location/weather:', err);
+        if (hasCachedWeather) {
+          setStatusNote('offline — showing cached forecast');
+        } else {
+          setLocationName((prev) => (prev === 'GPSing...' ? 'ERROR LOADING' : prev));
+          setStatusNote('unable to reach weather service. pull to retry.');
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchForecastForCoords]
+  );
+
+  useEffect(() => {
+    fetchWeatherAndLocation({ useCachedFirst: true });
+  }, [fetchWeatherAndLocation]);
+
+  const handleCitySearch = async () => {
+    const trimmed = cityQuery.trim();
+    if (!trimmed) return;
+
+    setSearchingCities(true);
+    setCitySearchError(null);
+    try {
+      const results = await searchCities(trimmed);
+      setCityResults(results);
+      if (results.length === 0) {
+        setCitySearchError('no matching cities found');
+      }
+    } catch {
+      setCitySearchError('search failed — check connection');
+    } finally {
+      setSearchingCities(false);
+    }
+  };
+
+  const handleSelectCity = async (city) => {
+    setShowCitySearch(false);
+    setCityQuery('');
+    setCityResults([]);
+    setCitySearchError(null);
+    setPermissionDenied(false);
+    setLocationName(city.label);
+    setLoading(true);
+
+    try {
+      await AsyncStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          latitude: city.latitude,
+          longitude: city.longitude,
+          cityLabel: city.label,
+          isManual: true,
+        })
+      );
+      await fetchForecastForCoords(city.latitude, city.longitude, city.label);
+    } catch {
+      setStatusNote('failed to load forecast for selected city');
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchWeatherAndLocation(true);
-  }, []);
+  const handleUseGps = () => {
+    setShowCitySearch(false);
+    setCityQuery('');
+    setCityResults([]);
+    setCitySearchError(null);
+    fetchWeatherAndLocation({ forceGps: true, useCachedFirst: false });
+  };
 
-  const conditionText = weatherData 
-    ? (lazyConditionsMap[weatherData.code] || "weather is happening")
-    : "";
+  const conditionText = weatherData ? getConditionDescription(weatherData.code) : '';
 
-  const headline = weatherData 
+  const headline = weatherData
     ? getLazyHeadline(weatherData.temp, weatherData.yesterdayTemp)
-    : { top: "Today's weather is", bold: "LOADING...", bottom: "as yesterday" };
+    : { top: "Today's weather is", bold: 'LOADING...', bottom: 'as yesterday' };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => fetchWeatherAndLocation(false)} hitSlop={10}>
+        <TouchableOpacity
+          onPress={() => setShowCitySearch((prev) => !prev)}
+          hitSlop={10}
+          style={styles.locationButton}>
           <Text style={[styles.locationName, { color: theme.textMuted, fontFamily: isMono }]}>
             *{locationName}*
+          </Text>
+          <Text style={[styles.changeHint, { color: theme.textDim, fontFamily: isMono }]}>
+            {showCitySearch ? '[close]' : '[city]'}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity hitSlop={10} onPress={() => router.push('/settings')}>
@@ -239,16 +283,93 @@ export default function Homescreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView 
+      {showCitySearch && (
+        <View
+          style={[
+            styles.cityPickerCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}>
+          <View style={styles.citySearchRow}>
+            <TextInput
+              value={cityQuery}
+              onChangeText={setCityQuery}
+              onSubmitEditing={handleCitySearch}
+              placeholder="search city (e.g. Tokyo)"
+              placeholderTextColor={theme.textDim}
+              returnKeyType="search"
+              autoCapitalize="words"
+              style={[
+                styles.cityInput,
+                {
+                  color: theme.text,
+                  borderColor: theme.border,
+                  backgroundColor: theme.background,
+                  fontFamily: isMono,
+                },
+              ]}
+            />
+            <TouchableOpacity
+              onPress={handleCitySearch}
+              style={[
+                styles.cityActionBtn,
+                { borderColor: theme.border, backgroundColor: theme.backgroundElement },
+              ]}>
+              <Text style={[styles.cityActionText, { color: theme.text, fontFamily: isMono }]}>
+                {searchingCities ? '...' : '[go]'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {citySearchError && (
+            <Text style={[styles.cityErrorText, { color: theme.textMuted, fontFamily: isMono }]}>
+              {citySearchError}
+            </Text>
+          )}
+
+          {cityResults.map((city) => (
+            <TouchableOpacity
+              key={city.id}
+              onPress={() => handleSelectCity(city)}
+              style={[styles.cityResultRow, { borderTopColor: theme.tableBorder }]}>
+              <Text style={[styles.cityResultTitle, { color: theme.text, fontFamily: isMono }]}>
+                {city.label}
+              </Text>
+              {city.admin1 ? (
+                <Text
+                  style={[styles.cityResultSub, { color: theme.textMuted, fontFamily: isMono }]}
+                  numberOfLines={1}>
+                  {city.admin1}
+                </Text>
+              ) : null}
+            </TouchableOpacity>
+          ))}
+
+          <View style={[styles.cityFooterRow, { borderTopColor: theme.tableBorder }]}>
+            <TouchableOpacity onPress={handleUseGps} hitSlop={8}>
+              <Text style={[styles.cityFooterLink, { color: theme.textMuted, fontFamily: isMono }]}>
+                [use gps]
+              </Text>
+            </TouchableOpacity>
+            {permissionDenied && (
+              <TouchableOpacity onPress={() => Linking.openSettings()} hitSlop={8}>
+                <Text style={[styles.cityFooterLink, { color: theme.textMuted, fontFamily: isMono }]}>
+                  [open os settings]
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
+
+      <ScrollView
         contentContainerStyle={styles.scrollWrapper}
         refreshControl={
-          <RefreshControl 
-            refreshing={loading} 
-            onRefresh={() => fetchWeatherAndLocation(false)} 
-            tintColor={theme.iconColor} 
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => fetchWeatherAndLocation({ useCachedFirst: false })}
+            tintColor={theme.iconColor}
           />
-        }
-      >
+        }>
         {loading && !weatherData ? (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="small" color={theme.iconColor} />
@@ -256,9 +377,50 @@ export default function Homescreen() {
               {loadingMsg}
             </Text>
           </View>
+        ) : !weatherData ? (
+          <View style={styles.centerContainer}>
+            <Text style={[styles.boldHeadline, { color: theme.text, fontFamily: isMonoBold }]}>
+              NO FORECAST YET.
+            </Text>
+            <Text style={[styles.loadingText, { color: theme.textMuted, fontFamily: isMono }]}>
+              {permissionDenied
+                ? 'Location permission is off. Enable it in settings or pick a city manually.'
+                : statusNote || 'Pull down to retry or pick a city manually.'}
+            </Text>
+            <View style={styles.recoveryActions}>
+              {permissionDenied && (
+                <TouchableOpacity
+                  onPress={() => Linking.openSettings()}
+                  style={[styles.recoveryBtn, { borderColor: theme.border }]}>
+                  <Text style={[styles.recoveryBtnText, { color: theme.text, fontFamily: isMono }]}>
+                    [open settings]
+                  </Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={() => setShowCitySearch(true)}
+                style={[styles.recoveryBtn, { borderColor: theme.border }]}>
+                <Text style={[styles.recoveryBtnText, { color: theme.text, fontFamily: isMono }]}>
+                  [set city]
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => fetchWeatherAndLocation({ useCachedFirst: false })}
+                style={[styles.recoveryBtn, { borderColor: theme.border }]}>
+                <Text style={[styles.recoveryBtnText, { color: theme.textMuted, fontFamily: isMono }]}>
+                  [retry]
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         ) : (
           <View style={styles.mainContent}>
             <View style={styles.headlineContainer}>
+              {statusNote && (
+                <Text style={[styles.statusNote, { color: theme.textDim, fontFamily: isMono }]}>
+                  // {statusNote}
+                </Text>
+              )}
               <Text style={[styles.introText, { color: theme.textSecondary, fontFamily: isMono }]}>
                 {headline.top}
               </Text>
@@ -268,7 +430,7 @@ export default function Homescreen() {
               <Text style={[styles.introText, { color: theme.textSecondary, fontFamily: isMono }]}>
                 {headline.bottom}
               </Text>
-              
+
               <Text style={[styles.subDescription, { color: theme.textMuted, fontFamily: isMono }]}>
                 It will be {conditionText}.
               </Text>
@@ -277,11 +439,12 @@ export default function Homescreen() {
             <View style={styles.bottomSection}>
               <View style={styles.tableHeaderRow}>
                 <Text style={[styles.sectionHeader, { color: theme.textDim, fontFamily: isMono }]}>
-                  {showWeekly ? "-- UPCOMING DAYS --" : "-- TODAY'S BREAKDOWN --"}
+                  {showWeekly ? '-- UPCOMING DAYS --' : "-- TODAY'S BREAKDOWN --"}
                 </Text>
                 <TouchableOpacity onPress={() => setShowWeekly(!showWeekly)}>
-                  <Text style={[styles.toggleButtonText, { color: theme.textMuted, fontFamily: isMono }]}>
-                    {showWeekly ? "[today]" : "[+ weekly]"}
+                  <Text
+                    style={[styles.toggleButtonText, { color: theme.textMuted, fontFamily: isMono }]}>
+                    {showWeekly ? '[today]' : '[+ weekly]'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -289,57 +452,38 @@ export default function Homescreen() {
               {showWeekly ? (
                 <View style={styles.tableContainer}>
                   {weatherData?.forecast?.slice(1).map((item, index) => (
-                    <View key={index} style={styles.row}>
-                      <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                    <View key={item.date || index} style={styles.row}>
+                      <Text
+                        style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
                         {item.dayLabel}
                       </Text>
                       <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
                         {formatTemp(item.maxTemp, false)} / {formatTemp(item.minTemp, false)}
                       </Text>
-                      <Text style={[styles.rowSub, { color: theme.textMuted, fontFamily: isMono }]} numberOfLines={1}>
-                        {lazyConditionsMap[item.code] || "uncertain"}
+                      <Text
+                        style={[styles.rowSub, { color: theme.textMuted, fontFamily: isMono }]}
+                        numberOfLines={1}>
+                        {getConditionDescription(item.code)}
                       </Text>
                     </View>
                   ))}
                 </View>
               ) : (
                 <View style={styles.tableContainer}>
-                  <View style={styles.row}>
-                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
-                      Morning
-                    </Text>
-                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
-                      {weatherData?.temp != null ? formatTemp(weatherData.temp - 2) : '--'}
-                    </Text>
-                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☼</Text>
-                  </View>
-                  <View style={styles.row}>
-                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
-                      Noon
-                    </Text>
-                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
-                      {weatherData?.temp != null ? formatTemp(weatherData.temp) : '--'}
-                    </Text>
-                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☁</Text>
-                  </View>
-                  <View style={styles.row}>
-                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
-                      Evening
-                    </Text>
-                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
-                      {weatherData?.temp != null ? formatTemp(weatherData.temp - 1) : '--'}
-                    </Text>
-                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☁</Text>
-                  </View>
-                  <View style={styles.row}>
-                    <Text style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
-                      Night
-                    </Text>
-                    <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
-                      {weatherData?.temp != null ? formatTemp(weatherData.temp - 3) : '--'}
-                    </Text>
-                    <Text style={[styles.rowIcon, { color: theme.textMuted }]}>☁</Text>
-                  </View>
+                  {weatherData?.breakdown?.map((slot) => (
+                    <View key={slot.key} style={styles.row}>
+                      <Text
+                        style={[styles.rowLabel, { color: theme.textSecondary, fontFamily: isMono }]}>
+                        {slot.label}
+                      </Text>
+                      <Text style={[styles.rowVal, { color: theme.text, fontFamily: isMono }]}>
+                        {formatTemp(slot.tempCelsius)}
+                      </Text>
+                      <Text style={[styles.rowIcon, { color: theme.textMuted }]}>
+                        {slot.symbol}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
               )}
             </View>
@@ -352,18 +496,94 @@ export default function Homescreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 24 },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 16 },
-  locationName: { fontSize: 14, letterSpacing: 1 },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 16,
+  },
+  locationButton: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  locationName: { fontSize: 14, letterSpacing: 1, flexShrink: 1 },
+  changeHint: { fontSize: 11 },
+  cityPickerCard: {
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  citySearchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  cityInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+  },
+  cityActionBtn: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  cityActionText: { fontSize: 12 },
+  cityErrorText: { fontSize: 12 },
+  cityResultRow: {
+    borderTopWidth: 1,
+    paddingTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cityResultTitle: { fontSize: 13 },
+  cityResultSub: { fontSize: 11, flexShrink: 1 },
+  cityFooterRow: {
+    borderTopWidth: 1,
+    paddingTop: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cityFooterLink: { fontSize: 11 },
   scrollWrapper: { flexGrow: 1, justifyContent: 'space-between' },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, minHeight: 300 },
-  loadingText: { fontSize: 14, textAlign: 'center' },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+    minHeight: 300,
+    paddingHorizontal: 12,
+  },
+  loadingText: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  recoveryActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 6,
+  },
+  recoveryBtn: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  recoveryBtnText: { fontSize: 12 },
   mainContent: { flex: 1, justifyContent: 'space-between', paddingBottom: 24 },
   headlineContainer: { marginTop: 20 },
+  statusNote: { fontSize: 11, marginBottom: 8 },
   introText: { fontSize: 26, fontWeight: '400' },
   boldHeadline: { fontSize: 28, fontWeight: 'bold', marginVertical: 4, letterSpacing: 0.5 },
   subDescription: { fontSize: 22, marginTop: 24 },
   bottomSection: { marginTop: 40, marginBottom: 10 },
-  tableHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   sectionHeader: { fontSize: 11, letterSpacing: 1 },
   toggleButtonText: { fontSize: 11 },
   tableContainer: { gap: 8 },
@@ -371,5 +591,5 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 15, width: 90 },
   rowVal: { fontSize: 15, width: 95 },
   rowIcon: { fontSize: 15 },
-  rowSub: { fontSize: 13, flex: 1 }
+  rowSub: { fontSize: 13, flex: 1 },
 });

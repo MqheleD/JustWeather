@@ -10,6 +10,9 @@ export interface HelloWidgetProps {
   wind?: string;
   morningTemp?: string;
   noonTemp?: string;
+  morningIcon?: string;
+  noonIcon?: string;
+  isDark?: boolean;
 }
 
 export function HelloWidget({
@@ -20,14 +23,37 @@ export function HelloWidget({
   wind = '19 km/h',
   morningTemp = '20°C',
   noonTemp = '24°C',
+  morningIcon = '☼',
+  noonIcon = '☁',
+  isDark = true,
 }: HelloWidgetProps) {
+  const palette = isDark
+    ? ({
+        bg: '#121214',
+        border: '#282828',
+        text: '#ffffff',
+        muted: '#888888',
+        buttonBg: '#1e1e22',
+        buttonBorder: '#3a3a40',
+        buttonText: '#cccccc',
+      } as const)
+    : ({
+        bg: '#f7f7f9',
+        border: '#e2e2e7',
+        text: '#000000',
+        muted: '#60646C',
+        buttonBg: '#efeff2',
+        buttonBorder: '#d4d4dc',
+        buttonText: '#333333',
+      } as const);
+
   return (
     <FlexWidget
       style={{
         height: 'match_parent',
         width: 'match_parent',
-        backgroundColor: '#121214',
-        borderColor: '#282828',
+        backgroundColor: palette.bg,
+        borderColor: palette.border,
         borderWidth: 1,
         borderRadius: 16,
         padding: 14,
@@ -55,7 +81,7 @@ export function HelloWidget({
             style={{
               fontSize: 11,
               fontFamily: 'monospace',
-              color: '#888888',
+              color: palette.muted,
               letterSpacing: 1,
             }}
           />
@@ -64,8 +90,8 @@ export function HelloWidget({
         {/* Refresh Button */}
         <FlexWidget
           style={{
-            backgroundColor: '#1e1e22',
-            borderColor: '#3a3a40',
+            backgroundColor: palette.buttonBg,
+            borderColor: palette.buttonBorder,
             borderWidth: 1,
             borderRadius: 6,
             paddingHorizontal: 8,
@@ -82,7 +108,7 @@ export function HelloWidget({
             style={{
               fontSize: 10,
               fontFamily: 'monospace',
-              color: '#cccccc',
+              color: palette.buttonText,
             }}
           />
         </FlexWidget>
@@ -95,7 +121,7 @@ export function HelloWidget({
           fontSize: 13,
           fontFamily: 'monospace',
           fontWeight: 'bold',
-          color: '#ffffff',
+          color: palette.text,
           marginTop: 2,
         }}
       />
@@ -106,7 +132,7 @@ export function HelloWidget({
         style={{
           fontSize: 11,
           fontFamily: 'monospace',
-          color: '#888888',
+          color: palette.muted,
           marginTop: 2,
           marginBottom: 6,
         }}
@@ -117,7 +143,7 @@ export function HelloWidget({
         style={{
           height: 1,
           width: 'match_parent',
-          backgroundColor: '#282828',
+          backgroundColor: palette.border,
           marginBottom: 6,
         }}
       />
@@ -144,7 +170,7 @@ export function HelloWidget({
               width: 85,
               fontSize: 12,
               fontFamily: 'monospace',
-              color: '#888888',
+              color: palette.muted,
             }}
           />
           <TextWidget
@@ -153,14 +179,14 @@ export function HelloWidget({
               width: 80,
               fontSize: 12,
               fontFamily: 'monospace',
-              color: '#ffffff',
+              color: palette.text,
             }}
           />
           <TextWidget
-            text="☼"
+            text={morningIcon}
             style={{
               fontSize: 13,
-              color: '#888888',
+              color: palette.muted,
             }}
           />
         </FlexWidget>
@@ -179,7 +205,7 @@ export function HelloWidget({
               width: 85,
               fontSize: 12,
               fontFamily: 'monospace',
-              color: '#888888',
+              color: palette.muted,
             }}
           />
           <TextWidget
@@ -188,14 +214,14 @@ export function HelloWidget({
               width: 80,
               fontSize: 12,
               fontFamily: 'monospace',
-              color: '#ffffff',
+              color: palette.text,
             }}
           />
           <TextWidget
-            text="☁"
+            text={noonIcon}
             style={{
               fontSize: 13,
-              color: '#888888',
+              color: palette.muted,
             }}
           />
         </FlexWidget>

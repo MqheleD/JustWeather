@@ -2,6 +2,8 @@ import React, { createContext, useContext, useEffect, useState, useMemo } from '
 import { useColorScheme as useDeviceColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { resyncWidgetWithPrefs } from '@/utils/widget-sync';
+
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type TempUnit = 'celsius' | 'fahrenheit';
 export type WindUnit = 'kmh' | 'mph';
@@ -110,6 +112,15 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     if (themeMode === 'dark') return 'dark';
     return deviceColorScheme === 'dark' ? 'dark' : 'light';
   }, [themeMode, deviceColorScheme]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    resyncWidgetWithPrefs({
+      isFahrenheit: tempUnit === 'fahrenheit',
+      isMph: windUnit === 'mph',
+      isDark: resolvedTheme === 'dark',
+    });
+  }, [isLoaded, resolvedTheme, tempUnit, windUnit]);
 
   const convertTemp = useMemo(() => {
     return (celsius: number): number => {
