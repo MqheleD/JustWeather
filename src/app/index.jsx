@@ -43,7 +43,7 @@ const loadingMessages = [
 export default function Homescreen() {
   const router = useRouter();
   const theme = useTheme();
-  const { formatTemp, resolvedTheme, tempUnit, windUnit } = useSettings();
+  const { formatTemp, resolvedTheme, themeMode, tempUnit, windUnit } = useSettings();
 
   const [weatherData, setWeatherData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -62,8 +62,8 @@ export default function Homescreen() {
   const [searchingCities, setSearchingCities] = useState(false);
   const [citySearchError, setCitySearchError] = useState(null);
 
-  const prefsRef = useRef({ resolvedTheme, tempUnit, windUnit });
-  prefsRef.current = { resolvedTheme, tempUnit, windUnit };
+  const prefsRef = useRef({ resolvedTheme, themeMode, tempUnit, windUnit });
+  prefsRef.current = { resolvedTheme, themeMode, tempUnit, windUnit };
 
   const isMono = Platform.OS === 'ios' ? 'Courier' : 'monospace';
   const isMonoBold = Platform.OS === 'ios' ? 'Courier-Bold' : 'monospace';
@@ -81,11 +81,17 @@ export default function Homescreen() {
     setStatusNote(null);
     await AsyncStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(parsed));
 
-    const { resolvedTheme: curTheme, tempUnit: curTemp, windUnit: curWind } = prefsRef.current;
+    const {
+      resolvedTheme: curTheme,
+      themeMode: curMode,
+      tempUnit: curTemp,
+      windUnit: curWind,
+    } = prefsRef.current;
     const widgetPayload = buildWidgetPayload(cityLabel || 'CURRENT LOCATION', parsed, {
       isFahrenheit: curTemp === 'fahrenheit',
       isMph: curWind === 'mph',
       isDark: curTheme === 'dark',
+      themeMode: curMode,
     });
     await pushWidgetUpdate(widgetPayload);
   }, []);

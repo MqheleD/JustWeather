@@ -119,8 +119,9 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       isFahrenheit: tempUnit === 'fahrenheit',
       isMph: windUnit === 'mph',
       isDark: resolvedTheme === 'dark',
+      themeMode,
     });
-  }, [isLoaded, resolvedTheme, tempUnit, windUnit]);
+  }, [isLoaded, resolvedTheme, themeMode, tempUnit, windUnit]);
 
   const convertTemp = useMemo(() => {
     return (celsius: number): number => {

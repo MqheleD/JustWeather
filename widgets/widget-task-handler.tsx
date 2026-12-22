@@ -18,6 +18,8 @@ const THEME_MODE_KEY = '@justweather_theme_mode';
 const TEMP_UNIT_KEY = '@justweather_temp_unit';
 const WIND_UNIT_KEY = '@justweather_wind_unit';
 
+export type WidgetThemeMode = 'system' | 'light' | 'dark';
+
 export interface WidgetSyncPayload {
   city: string;
   todayTemp: string;
@@ -29,6 +31,7 @@ export interface WidgetSyncPayload {
   morningIcon: string;
   noonIcon: string;
   isDark?: boolean;
+  themeMode?: WidgetThemeMode;
   // Raw metric values so settings changes can reformat the widget offline
   rawTodayTemp?: number;
   rawYesterdayTemp?: number | null;
@@ -40,7 +43,12 @@ export interface WidgetSyncPayload {
 export function buildWidgetPayload(
   city: string,
   weather: ParsedWeatherData,
-  options: { isFahrenheit: boolean; isMph: boolean; isDark: boolean }
+  options: {
+    isFahrenheit: boolean;
+    isMph: boolean;
+    isDark: boolean;
+    themeMode?: WidgetThemeMode;
+  }
 ): WidgetSyncPayload {
   const morningSlot = weather.breakdown.find((s) => s.key === 'morning');
   const noonSlot = weather.breakdown.find((s) => s.key === 'noon');
@@ -61,6 +69,7 @@ export function buildWidgetPayload(
     morningIcon: morningSlot?.symbol || '☼',
     noonIcon: noonSlot?.symbol || '☁',
     isDark: options.isDark,
+    themeMode: options.themeMode,
     rawTodayTemp: weather.temp,
     rawYesterdayTemp: weather.yesterdayTemp,
     rawWindKmh: weather.windKmh,
@@ -69,21 +78,59 @@ export function buildWidgetPayload(
   };
 }
 
-async function resolveWidgetPrefs() {
+export function createWidgetTree(
+  weatherData: WidgetSyncPayload | null,
+  fallbackThemeMode: WidgetThemeMode,
+  fallbackIsDark: boolean
+) {
+  const mode = weatherData?.themeMode ?? fallbackThemeMode;
+  const commonProps = {
+    city: weatherData?.city,
+    todayTemp: weatherData?.todayTemp,
+    yesterdayTemp: weatherData?.yesterdayTemp,
+    condition: weatherData?.condition,
+    wind: weatherData?.wind,
+    morningTemp: weatherData?.morningTemp,
+    noonTemp: weatherData?.noonTemp,
+    morningIcon: weatherData?.morningIcon,
+    noonIcon: weatherData?.noonIcon,
+  };
+
+  if (mode === 'system') {
+    return {
+      light: <HelloWidget {...commonProps} isDark={false} />,
+      dark: <HelloWidget {...commonProps} isDark={true} />,
+    };
+  }
+
+  return <HelloWidget {...commonProps} isDark={mode === 'dark' ? true : fallbackIsDark} />;
+}
+
+async function resolveWidgetPrefs(): Promise<{
+  isFahrenheit: boolean;
+  isMph: boolean;
+  isDark: boolean;
+  themeMode: WidgetThemeMode;
+}> {
   const [themeModeRaw, tempUnitRaw, windUnitRaw] = await Promise.all([
     AsyncStorage.getItem(THEME_MODE_KEY),
     AsyncStorage.getItem(TEMP_UNIT_KEY),
     AsyncStorage.getItem(WIND_UNIT_KEY),
   ]);
 
+  const themeMode: WidgetThemeMode =
+    themeModeRaw === 'dark' || themeModeRaw === 'light' || themeModeRaw === 'system'
+      ? themeModeRaw
+      : 'system';
   const systemDark = Appearance.getColorScheme() === 'dark';
   const isDark =
-    themeModeRaw === 'dark' ? true : themeModeRaw === 'light' ? false : systemDark;
+    themeMode === 'dark' ? true : themeMode === 'light' ? false : systemDark;
 
   return {
     isFahrenheit: tempUnitRaw === 'fahrenheit',
     isMph: windUnitRaw === 'mph',
     isDark,
+    themeMode,
   };
 }
 
@@ -125,7 +172,7 @@ export async function fetchAndSyncWeatherData(): Promise<WidgetSyncPayload | nul
     const existing = await AsyncStorage.getItem(WIDGET_SYNC_KEY);
     if (existing) {
       const parsed: WidgetSyncPayload = JSON.parse(existing);
-      return { ...parsed, isDark: prefs.isDark };
+      return { ...parsed, isDark: prefs.isDark, themeMode: prefs.themeMode };
     }
   } catch {}
   return null;
@@ -135,7 +182,11 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
   let weatherData: WidgetSyncPayload | null = null;
   const prefs = await resolveWidgetPrefs();
 
-  if (props.widgetAction === 'WIDGET_CLICK' && props.clickAction === 'REFRESH') {
+  const shouldFetchFresh =
+    props.widgetAction === 'WIDGET_UPDATE' ||
+    (props.widgetAction === 'WIDGET_CLICK' && props.clickAction === 'REFRESH');
+
+  if (shouldFetchFresh) {
     weatherData = await fetchAndSyncWeatherData();
   } else {
     try {
@@ -148,27 +199,12 @@ export async function widgetTaskHandler(props: WidgetTaskHandlerProps) {
     }
   }
 
-  const renderWidget = () => (
-    <HelloWidget
-      city={weatherData?.city}
-      todayTemp={weatherData?.todayTemp}
-      yesterdayTemp={weatherData?.yesterdayTemp}
-      condition={weatherData?.condition}
-      wind={weatherData?.wind}
-      morningTemp={weatherData?.morningTemp}
-      noonTemp={weatherData?.noonTemp}
-      morningIcon={weatherData?.morningIcon}
-      noonIcon={weatherData?.noonIcon}
-      isDark={weatherData?.isDark ?? prefs.isDark}
-    />
-  );
-
   switch (props.widgetAction) {
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
     case 'WIDGET_CLICK':
-      props.renderWidget(renderWidget());
+      props.renderWidget(createWidgetTree(weatherData, prefs.themeMode, prefs.isDark));
       break;
 
     default:

@@ -1,11 +1,15 @@
-import React from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requestWidgetUpdate } from 'react-native-android-widget';
 
 import { WIDGET_SYNC_KEY, formatTempValue, formatWindValue } from '@/utils/weather';
-import { HelloWidget } from '../../widgets/HelloWidget';
-import type { WidgetSyncPayload } from '../../widgets/widget-task-handler';
+import {
+  createWidgetTree,
+  type WidgetSyncPayload,
+  type WidgetThemeMode,
+} from '../../widgets/widget-task-handler';
+
+export const ANDROID_WIDGET_NAME = 'JustWeather';
 
 export async function pushWidgetUpdate(payload: WidgetSyncPayload): Promise<void> {
   try {
@@ -18,21 +22,9 @@ export async function pushWidgetUpdate(payload: WidgetSyncPayload): Promise<void
 
   try {
     await requestWidgetUpdate({
-      widgetName: 'Hello',
-      renderWidget: () => (
-        <HelloWidget
-          city={payload.city}
-          todayTemp={payload.todayTemp}
-          yesterdayTemp={payload.yesterdayTemp}
-          condition={payload.condition}
-          wind={payload.wind}
-          morningTemp={payload.morningTemp}
-          noonTemp={payload.noonTemp}
-          morningIcon={payload.morningIcon}
-          noonIcon={payload.noonIcon}
-          isDark={payload.isDark}
-        />
-      ),
+      widgetName: ANDROID_WIDGET_NAME,
+      renderWidget: () =>
+        createWidgetTree(payload, payload.themeMode ?? 'system', Boolean(payload.isDark)),
     });
   } catch {
     // Safe when widget is not added to the homescreen or in Expo Go/web
@@ -43,6 +35,7 @@ export async function resyncWidgetWithPrefs(prefs: {
   isFahrenheit: boolean;
   isMph: boolean;
   isDark: boolean;
+  themeMode: WidgetThemeMode;
 }): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(WIDGET_SYNC_KEY);
@@ -52,6 +45,7 @@ export async function resyncWidgetWithPrefs(prefs: {
     const updated: WidgetSyncPayload = {
       ...existing,
       isDark: prefs.isDark,
+      themeMode: prefs.themeMode,
       ...(typeof existing.rawTodayTemp === 'number'
         ? { todayTemp: formatTempValue(existing.rawTodayTemp, prefs.isFahrenheit) }
         : {}),

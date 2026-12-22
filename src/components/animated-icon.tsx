@@ -92,7 +92,7 @@ export function AnimatedSplashOverlay() {
 
   const splashSource =
     resolvedTheme === 'dark'
-      ? require('@/assets/images/adaptive-icon3.png')
+      ? require('@/assets/images/adaptive-icon.png')
       : require('@/assets/images/splash-icon-light.png');
 
   return (
@@ -135,8 +135,8 @@ export function AnimatedSplashOverlay() {
 
 const styles = StyleSheet.create({
   splashImage: {
-    width: 128,
-    height: 128,
+    width: 160,
+    height: 160,
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
